@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline' 'unsafe-eval'">
+<title>Sally</title>
+<style>
+:root { --bg:#04090f; --ink:#d9f3ff; --dim:#6f95a8; --line:#15394b; --glow:92,214,255; --warn:#ffb547;
+  --panel:rgba(8,24,35,.72); font-family:Bahnschrift,"Segoe UI",sans-serif; }
+* { box-sizing:border-box; margin:0; }
+body { height:100vh; overflow:hidden; color:var(--ink); background:
+  radial-gradient(circle at 50% 46%, #0a2638 0, transparent 46%), var(--bg); }
+#orb { position:fixed; inset:0; width:100%; height:100%; }
+.shell { position:relative; height:100vh; padding:24px 28px; display:grid; gap:16px;
+  grid-template:auto 1fr auto / minmax(210px,280px) 1fr minmax(230px,330px); pointer-events:none; }
+.shell > * { pointer-events:auto; }
+header { grid-column:1/-1; display:flex; justify-content:space-between; align-items:flex-start; }
+h1 { font-size:26px; font-weight:600; letter-spacing:.34em; }
+#clock { font-size:30px; font-weight:300; font-variant-numeric:tabular-nums; text-align:right; line-height:1; }
+#date, #brain { color:var(--dim); font-size:13px; margin-top:6px; }
+#date { text-align:right; }
+aside { align-self:center; display:grid; gap:18px; }
+.gauge { display:grid; grid-template-columns:1fr auto; font-size:13px; row-gap:6px; }
+.gauge span { color:var(--dim); } .gauge b { font-weight:500; font-variant-numeric:tabular-nums; }
+.bar { grid-column:1/-1; height:3px; background:var(--line); }
+.bar i { display:block; height:100%; width:0; background:rgb(var(--glow)); box-shadow:0 0 10px rgba(var(--glow),.7); transition:width .6s; }
+#due { font-size:13px; display:grid; gap:8px; } #due div { border-left:2px solid var(--warn); padding-left:10px; }
+#due small { display:block; color:var(--dim); font-size:12px; }
+#log { grid-column:3; grid-row:2; align-self:stretch; min-height:0; margin-bottom:22px; overflow-y:auto; display:flex; flex-direction:column;
+  gap:12px; padding-right:8px; scrollbar-width:thin; scrollbar-color:var(--line) transparent; }
+#log::before { content:""; margin-top:auto; }
+#log p { font-size:15px; line-height:1.4; overflow-wrap:anywhere; }
+#log .you { color:var(--dim); } #log .you::before { content:"You  "; font-weight:600; }
+#log .sally { border-left:2px solid rgb(var(--glow)); padding-left:12px; }
+#log .tool { color:var(--dim); font-size:12px; padding-left:14px; }
+#state { position:fixed; left:0; right:0; bottom:104px; text-align:center; font-size:17px; pointer-events:none;
+  color:rgb(var(--glow)); text-shadow:0 0 18px rgba(var(--glow),.8); }
+footer { grid-column:1/-1; grid-row:3; display:flex; gap:10px; justify-content:center; }
+input { width:min(560px,60vw); padding:13px 18px; font:inherit; font-size:15px; color:var(--ink); background:var(--panel);
+  border:1px solid var(--line); border-radius:3px; }
+input::placeholder { color:var(--dim); }
+button { font:inherit; font-size:14px; padding:0 18px; min-height:44px; color:var(--ink); background:var(--panel);
+  border:1px solid var(--line); border-radius:3px; cursor:pointer; }
+button:hover { border-color:rgb(var(--glow)); }
+:focus-visible { outline:2px solid rgb(var(--glow)); outline-offset:2px; }
+#mute[aria-pressed=true] { color:#1d1000; background:var(--warn); border-color:var(--warn); }
+#ask { position:fixed; left:50%; top:50%; transform:translate(-50%,-50%); width:min(560px,90vw); padding:24px; z-index:2;
+  background:#0b1620; border:1px solid var(--warn); border-radius:4px; box-shadow:0 0 70px rgba(255,181,71,.25); }
+#ask[hidden] { display:none; }
+#ask h2 { font-size:20px; font-weight:600; color:var(--warn); text-wrap:balance; }
+#ask pre { margin:14px 0; max-height:34vh; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; padding:12px;
+  font:13px/1.5 "Cascadia Mono",Consolas,monospace; background:#050c12; border-radius:3px; }
+#ask pre.read { font:22px/1.45 Bahnschrift,"Segoe UI",sans-serif; }
+button[hidden] { display:none; }
+#ask p { color:var(--dim); font-size:13px; margin-bottom:16px; }
+#ask div { display:flex; gap:10px; justify-content:flex-end; }
+#yes { background:var(--warn); color:#1d1000; border-color:var(--warn); font-weight:600; }
+@media (max-width:940px) { aside { display:none; } .shell { grid-template-columns:0 1fr minmax(210px,270px); } }
+</style>
+</head>
+<body>
+<canvas id="orb" aria-hidden="true"></canvas>
+<div class="shell">
+  <header>
+    <div><h1 id="name">SALLY</h1><div id="brain"></div></div>
+    <div><div id="clock"></div><div id="date"></div></div>
+  </header>
+  <aside>
+    <div class="gauge"><span>Processor</span><b id="cpu"></b><div class="bar"><i id="cpu-bar"></i></div></div>
+    <div class="gauge"><span>Memory</span><b id="ram"></b><div class="bar"><i id="ram-bar"></i></div></div>
+    <div class="gauge"><span>Disk used</span><b id="disk"></b><div class="bar"><i id="disk-bar"></i></div></div>
+    <div class="gauge"><span>Battery</span><b id="battery"></b><div class="bar"><i id="battery-bar"></i></div></div>
+    <div id="due"></div>
+  </aside>
+  <div id="state" role="status">Waking up</div>
+  <section id="log" aria-label="Conversation"></section>
+  <footer>
+    <input id="text" placeholder="Just talk, or type here" aria-label="Type to Sally" autocomplete="off">
+    <button id="mute" aria-pressed="false">Mute mic</button>
+    <button id="hush">Stop talking</button>
+    <button id="learn">Learn my voice</button>
+  </footer>
+</div>
+<div id="ask" role="alertdialog" aria-labelledby="ask-title" hidden>
+  <h2 id="ask-title"></h2><pre id="ask-detail"></pre><p id="ask-how"></p>
+  <div><button id="no">Don't allow</button><button id="yes">Allow</button></div>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+const LABEL = {starting:"Waking up", idle:"Listening to you", resting:"", stranger:"Ignoring a voice I don’t know", hearing:"Listening", thinking:"Thinking", speaking:"Speaking", asking:"Waiting for your answer"};
+const COLOR = {starting:[70,120,150], idle:[92,214,255], resting:[70,120,150], stranger:[120,130,150], hearing:[130,255,225], thinking:[150,170,255], speaking:[92,214,255], asking:[255,181,71]};
+let state = "starting", target = 0, level = 0, seen = 0, question = null, color = [70,120,150];
+
+async function poll() {
+  try {
+    const d = await pywebview.api.poll(seen);
+    state = d.state; target = d.level; seen = d.seen;
+    for (const [who, text] of d.log) {
+      const p = document.createElement("p"); p.className = who; p.textContent = text; $("log").append(p);
+      while ($("log").children.length > 200) $("log").firstChild.remove();
+      $("log").scrollTop = 1e9;
+    }
+    $("state").textContent = state === "idle" && d.muted ? "Microphone muted" : state === "idle" && !d.mic ? "No microphone, type instead" : state === "resting" ? `Resting. Say “${d.name}”` : LABEL[state];
+    if ($("name").textContent !== d.name.toUpperCase()) { $("name").textContent = d.name.toUpperCase(); $("text").placeholder = `Just talk, or type here`; }
+    $("brain").textContent = d.brain ? "Using " + d.brain : "";
+    $("mute").setAttribute("aria-pressed", d.muted); $("mute").textContent = d.muted ? "Unmute mic" : "Mute mic";
+    for (const k of ["cpu","ram","disk","battery"]) {
+      const v = d.stats[k]; $(k).textContent = v == null ? "–" : Math.round(v) + "%"; $(k + "-bar").style.width = (v || 0) + "%";
+    }
+    $("learn").hidden = d.knows_me;
+    const due = JSON.stringify(d.stats.reminders || []);
+    if (due !== $("due").dataset.now) {
+      $("due").dataset.now = due;
+      $("due").replaceChildren(...JSON.parse(due).map(([at, text]) => {
+        const row = document.createElement("div"), when = document.createElement("small");
+        when.textContent = at; row.append(when, text); return row; }));
+    }
+    if ((d.question?.id ?? null) !== question) {
+      question = d.question?.id ?? null; $("ask").hidden = question === null;
+      if (d.question) {
+        $("ask-title").textContent = d.question.title; $("ask-detail").textContent = d.question.detail;
+        $("yes").hidden = !!d.question.read; $("no").textContent = d.question.read ? "Cancel" : "Don't allow";
+        $("ask-detail").classList.toggle("read", !!d.question.read);
+        $("ask-how").textContent = d.question.read ? "Speak normally, the way you would talk to me." : d.question.typed_only ? "This could be hard to undo, so a spoken yes won't count." : "You can also just say yes or no.";
+        $("no").focus();
+      }
+    }
+  } catch (e) {}
+  setTimeout(poll, 60);
+}
+addEventListener("pywebviewready", poll);
+const answer = ok => { if (question !== null) pywebview.api.answer(question, ok); };
+$("yes").onclick = () => answer(true); $("no").onclick = () => answer(false);
+$("mute").onclick = () => pywebview.api.mute(); $("learn").onclick = () => pywebview.api.learn(); $("hush").onclick = () => pywebview.api.hush();
+$("text").onkeydown = e => { if (e.key === "Enter" && e.target.value.trim()) { pywebview.api.send(e.target.value); e.target.value = ""; } };
+addEventListener("keydown", e => { if (e.key === "Escape" && question !== null) answer(false); });
+
+setInterval(function tick() {
+  const now = new Date();
+  $("clock").textContent = now.toLocaleTimeString([], {hour:"2-digit", minute:"2-digit", second:"2-digit", hour12:false});
+  $("date").textContent = now.toLocaleDateString([], {weekday:"long", day:"numeric", month:"long"});
+  return tick; }(), 500);
+
+// The orb: a sphere of points with reactor rings around it.
+const canvas = $("orb"), g = canvas.getContext("2d"), still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const points = Array.from({length:900}, (_, i) => { const y = 1 - 2 * (i + .5) / 900, r = Math.sqrt(1 - y*y), a = i * 2.39996; return [Math.cos(a)*r, y, Math.sin(a)*r]; });
+let W, H, spin = 0, time = 0, last = 0;
+function resize() { const d = devicePixelRatio || 1; W = innerWidth; H = innerHeight; canvas.width = W*d; canvas.height = H*d; g.setTransform(d,0,0,d,0,0); }
+addEventListener("resize", resize); resize();
+function ring(r, from, to, width, alpha) { g.beginPath(); g.arc(0, 0, r, from, to); g.lineWidth = width; g.strokeStyle = `rgba(${color.map(Math.round)},${alpha})`; g.stroke(); }
+function draw(ms) {
+  const dt = Math.min(.05, (ms - last) / 1000); last = ms;
+  const speed = still ? 0 : state === "thinking" ? 2.6 : 1;
+  time += dt * speed; spin += dt * speed * .35;
+  level += (target - level) * .25;
+  color = color.map((c, i) => c + (COLOR[state][i] - c) * .08);
+  document.documentElement.style.setProperty("--glow", color.map(Math.round).join(","));
+  const R = Math.min(W * .17, H * .205), pulse = 1 + level * .28 + Math.sin(time * 1.6) * .015, rgb = color.map(Math.round).join(",");
+  g.clearRect(0, 0, W, H); g.save(); g.translate(W / 2, H * .45);
+  const core = g.createRadialGradient(0, 0, 0, 0, 0, R * 1.5 * pulse);
+  core.addColorStop(0, `rgba(235,252,255,${.5 + level * .5})`); core.addColorStop(.16, `rgba(${rgb},${.42 + level * .3})`);
+  core.addColorStop(.6, `rgba(${rgb},.09)`); core.addColorStop(1, `rgba(${rgb},0)`);
+  g.fillStyle = core; g.beginPath(); g.arc(0, 0, R * 1.5 * pulse, 0, 7); g.fill();
+  const c = Math.cos(spin), s = Math.sin(spin);
+  for (const [x, y, z] of points) {
+    const wave = Math.sin(x * 5 + time * 2.1) * Math.cos(y * 6 - time * 1.7) * Math.sin(z * 4 + time);
+    const r = R * pulse * (1 + wave * (.05 + level * .42)), X = x*c - z*s, Z = x*s + z*c, near = (Z + 1) / 2;
+    g.fillStyle = `rgba(${rgb},${.12 + near * .8})`; const size = .6 + near * 1.7; g.fillRect(X * r, y * r, size, size);
+  }
+  ring(R * 1.34, spin * 1.4, spin * 1.4 + 1.9, 2, .9); ring(R * 1.34, spin * 1.4 + 2.6, spin * 1.4 + 4.9, 2, .35);
+  ring(R * 1.48, 0, 6.2832, 1, .22);
+  for (let i = 0; i < 10; i++) { const a = -spin * .8 + i * .6283; ring(R * 1.6, a, a + .42, 7, i % 3 ? .16 : .5); }
+  for (let i = 0; i < 120; i++) {
+    const a = i / 120 * 6.2832, lift = level * R * .22 * Math.abs(Math.sin(i * .7 + time * 7) * Math.cos(i * .23 - time * 3)), from = R * 1.74;
+    g.strokeStyle = `rgba(${rgb},${i % 10 ? .3 : .85})`; g.lineWidth = 1; g.beginPath();
+    g.moveTo(Math.cos(a) * from, Math.sin(a) * from); const to = from + (i % 10 ? 4 : 9) + lift; g.lineTo(Math.cos(a) * to, Math.sin(a) * to); g.stroke();
+  }
+  g.restore(); requestAnimationFrame(draw);
+}
+requestAnimationFrame(draw);
+</script>
+</body>
+</html>
